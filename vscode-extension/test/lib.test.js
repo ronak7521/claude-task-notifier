@@ -115,7 +115,7 @@ test('failure messages name the step, quote the error line and say what to do', 
     assert.match(net, /could not reach GitHub/);
     assert.match(lib.explainFailure('x', { code: 1, stderr: 'Error: spawn git ENOENT' }), /Install Git for Windows/);
     assert.match(lib.explainFailure('x', { code: 1, stderr: 'HTTP 403: API rate limit exceeded' }), /rate limit or no access/);
-    assert.match(lib.explainFailure('x', { code: 1, stderr: 'EPERM: operation not permitted, rename' }), /Windows refused access/);
+    assert.match(lib.explainFailure('x', { code: 1, stderr: 'EPERM: operation not permitted, rename' }), /Another program/);
     assert.match(lib.explainFailure('x', { code: 1, stderr: 'Plugin task-notifier not found in marketplace ronak-plugins' }), /catalog/);
     assert.match(lib.explainFailure('x', { code: 1, stderr: 'Blocked by managed settings policy' }), /IT admin/);
     assert.match(lib.explainFailure('x', { code: 1, stderr: 'weird' }), /\(weird\)\. See the "Task Notifier" output/);
@@ -125,6 +125,29 @@ test('a GitHub 403 from git is a rate limit or access problem, not "check your i
     const r = lib.explainFailure('x', { code: 1, stderr: "fatal: unable to access 'https://github.com/ronak7521/claude-task-notifier.git/': The requested URL returned error: 403" });
     assert.match(r, /rate limit or no access/);
     assert.doesNotMatch(r, /internet connection/);
+});
+
+// The output of a real failed install, with the user name changed.
+const LOCKED = [
+    '× Failed to add marketplace: Fetching the marketplace from GitHub failed on both attempts. HTTPS (https://github.com/ronak7521/claude-task-notifier.git): Failed to move the new marketplace clone into place at C:\\Users\\me\\.claude\\plugins\\marketplaces\\ronak7521-claude-task-notifier. Please try again.',
+    '', "Technical details: EPERM: operation not permitted, rename 'C:\\Users\\me\\.claude\\x..clone' -> 'C:\\Users\\me\\.claude\\x'",
+    '', 'SSH (git@github.com:ronak7521/claude-task-notifier.git): Failed to clone marketplace repository: SSH host key is not in your known_hosts file.',
+    'Host key verification failed.', 'fatal: Could not read from remote repository.',
+].join('\n');
+
+test('a locked download is retried, and explained as a locked file rather than an SSH or network problem', () => {
+    const r = { code: 1, stdout: '', stderr: LOCKED };
+    assert.equal(lib.isFileLocked(r), true);
+    const msg = lib.explainFailure('Adding the catalog', r);
+    assert.match(msg, /^Adding the catalog failed \(EPERM: operation not permitted, rename\)\. Another program/);
+    for (const ssh of ['ERROR: Repository not found (git@github.com)', 'connect: network unreachable']) {
+        assert.match(lib.explainFailure('x', { code: 1, stderr: LOCKED + '\n' + ssh }), /Another program/, ssh);
+    }
+    assert.equal(lib.isFileLocked({ ...r, code: 0 }), false);
+    assert.equal(lib.isFileLocked({ ...r, timedOut: true }), false);
+    assert.equal(lib.isFileLocked({ code: 1, stderr: 'spawn EACCES', notStarted: true }), false);
+    assert.equal(lib.isFileLocked({ code: 1, stderr: 'Could not resolve host: github.com' }), false);
+    assert.equal(lib.isFileLocked({ code: 1, stderr: 'Could not replace the marketplace directory at C:\\x because it is in use' }), true);
 });
 
 test('failure messages for a timeout or a claude that cannot start', () => {

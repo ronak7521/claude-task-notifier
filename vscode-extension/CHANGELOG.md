@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.3 - 2026-11-29
+
+### Fixed
+- Installing no longer fails at once with "EPERM: operation not permitted, rename" when another program, usually
+  antivirus, is still using the downloaded files: the extension tries again up to three times. If it still fails,
+  the message shows that error and what to do about it.
+
 ## 1.0.2 - 2026-11-23
 
 ### Added
