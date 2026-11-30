@@ -65,7 +65,19 @@ function run(file, args, verbatim, timeoutMs) {
     });
 }
 
+// Waits before repeating a command that failed on a file another program had open.
+const LOCK_RETRY_MS = [2000, 5000, 10000];
+
 async function claude(claudePath, args, timeoutMs = 180000) {
+    for (let i = 0; ; i++) {
+        const r = await claudeOnce(claudePath, args, timeoutMs);
+        if (i >= LOCK_RETRY_MS.length || !lib.isFileLocked(r)) return r;
+        log(`Another program is using the files (often antivirus). Trying again in ${LOCK_RETRY_MS[i] / 1000} seconds (${i + 1} of ${LOCK_RETRY_MS.length})...`);
+        await new Promise((resolve) => setTimeout(resolve, LOCK_RETRY_MS[i]));
+    }
+}
+
+async function claudeOnce(claudePath, args, timeoutMs) {
     const c = lib.commandFor(claudePath, args, process.env.SystemRoot);
     log(`> claude ${args.join(' ')}`);
     const r = await run(c.file, c.args, c.verbatim, timeoutMs);

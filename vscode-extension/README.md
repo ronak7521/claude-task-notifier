@@ -97,6 +97,14 @@ The error message names the step that failed, quotes Claude Code's error and say
 the internet connection or proxy, install Git for Windows, or wait for a GitHub rate limit. Click **Show Output**
 for the full log, fix the cause, then run **Task Notifier: Install or Repair Claude Code Plugin** again.
 
+### "EPERM: operation not permitted, rename"
+
+Another program, usually antivirus, had the downloaded files open while Claude Code moved them into place. The
+extension tries again up to three times. If it still fails, close other VS Code windows and Claude Code sessions and
+run **Task Notifier: Install or Repair Claude Code Plugin** again. If it keeps failing, ask IT to exclude
+`%USERPROFILE%\.claude\plugins` from antivirus scanning. An SSH "Host key verification failed" message next to it is
+only Claude Code's second attempt; you do not need to set up SSH.
+
 ### Still no toasts after the plugin is installed
 
 Run **Task Notifier: Diagnose Missing Notifications**. It checks Windows notification settings, Focus Assist,

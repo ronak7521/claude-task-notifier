@@ -121,6 +121,9 @@ function doctorScript(installPath, exists) {
 
 // Known causes of a failed claude command, matched against its output, with what the user can do about each.
 const HINTS = [
+    // First: after a locked file, Claude Code also tries SSH, and that second error would pick the wrong advice.
+    [/\b(EPERM|EBUSY|EACCES)\b|because it is in use/,
+        'Another program, usually antivirus, was using the downloaded files under %USERPROFILE%\\.claude. Close other VS Code windows and Claude Code sessions, then try again. If it keeps failing, ask IT to exclude %USERPROFILE%\\.claude\\plugins from antivirus scanning.'],
     [/spawn git|git[^\n]*(not found|not recognized|ENOENT)/i,
         'Git is needed to download the plugin. Install Git for Windows (https://git-scm.com), restart VS Code and try again.'],
     // Before the network rule: git reports a 403 as "unable to access ... error: 403".
@@ -128,7 +131,7 @@ const HINTS = [
         'GitHub refused the request (rate limit or no access). Wait a few minutes and try again.'],
     [/ENOTFOUND|EAI_AGAIN|getaddrinfo|Could not resolve host|ECONNREFUSED|ECONNRESET|ETIMEDOUT|unable to access|network|proxy|certificate|SSL/i,
         'Claude Code could not reach GitHub. Check your internet connection, VPN or proxy, then try again.'],
-    [/EACCES|EPERM|EBUSY|access is denied|permission denied/i,
+    [/access is denied|permission denied/i,
         'Windows refused access to a file under %USERPROFILE%\\.claude. Close other Claude Code sessions and try again; if it repeats, antivirus or a company policy may be blocking it.'],
     [/policy|managed settings|not allowed|blocked/i,
         'Your organization\'s Claude Code settings may block plugins from this source. Ask your IT admin.'],
@@ -142,8 +145,20 @@ const HINTS = [
  */
 function errorLine(text) {
     const lines = String(text).replace(/\x1b\[[0-9;]*m/g, '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-    const line = lines.find((l) => /error|failed|denied|cannot|could not|not found|✘/i.test(l)) || lines[lines.length - 1] || '';
+    // A locked file is the cause even when a longer, vaguer line comes before it.
+    const locked = lines.map((l) => l.match(/\b(EPERM|EBUSY|EACCES): [^,]+, \w+/)).find(Boolean);
+    const line = (locked && locked[0]) || lines.find((l) => /error|failed|denied|cannot|could not|not found|✘/i.test(l)) || lines[lines.length - 1] || '';
     return line.length > 200 ? `${line.slice(0, 197)}...` : line;
+}
+
+/**
+ * Whether a failed command is worth repeating: Claude Code renames a fresh download once, without a retry, and
+ * Windows refuses that while another program (usually antivirus) still has one of its files open.
+ * @param {{code: number, stdout?: string, stderr?: string, timedOut?: boolean, notStarted?: boolean}} r
+ */
+function isFileLocked(r) {
+    if (r.code === 0 || r.timedOut || r.notStarted) return false;
+    return /\b(EPERM|EBUSY|EACCES): [^\n]*\brename\b|because it is in use/.test(`${r.stdout || ''}\n${r.stderr || ''}`);
 }
 
 /**
@@ -262,5 +277,5 @@ function tryLock(file, staleMs, fsApi) {
 module.exports = {
     PLUGIN_NAME, MARKETPLACE_NAME, MARKETPLACE_SOURCE, PLUGIN_ID, ARGS,
     claudeCandidates, findClaude, commandFor, findJsonArray, parsePluginList, doctorScript,
-    errorLine, explainFailure, declareAutoUpdate, registeredAutoUpdate, tryLock,
+    errorLine, isFileLocked, explainFailure, declareAutoUpdate, registeredAutoUpdate, tryLock,
 };
